@@ -1,0 +1,13 @@
+# 通用启动器：2026-10-06 动态分配纠正
+
+本文件优先于旧分配说明。启动包不指定用户的智能体框架；DSH minimal/standard及压缩预设只属于实验夹具，已移到D:/models/experiment-records/20261006/test-fixtures。
+
+自动KVMem：驻留总容量由启动器/显存估算确定；每次请求的完整system/developer/tool前缀由引擎按真实token数向块大小取整保护，检索按逻辑窗口比例分配，余量作为物理输出预算。没有固定8K系统前缀或自动32K封顶。
+
+API的default-max-tokens在本引擎中也会钳制显式请求。自动模式传驻留容量作为有限的请求上界，由引擎进一步钳制到实际输出预算；不是保证能生成等量token。显式ANSWER/OUT数值是用户的API上限，不再参与物理分区。IQ3及B8不再额外强加测试时的16K上限。
+
+Swift初始化仍传合法的最小2页sink、0页reserve；Bonsai传64-token初始化sink、0 reserve。这只是引擎构造所需的种子值，不是每请求固定前缀；AUTO_ALLOCATION=1时会由真实完整前缀覆盖。日志[kvmem-alloc]才是实际分配。
+
+旧SYS、KVMEM_SINK、*_WINDOW固定分区项不再用于自动KVMem分配。需要限制驻留时Bonsai可用对应*_RESIDENT_LIMIT；0为跟随现有显存估算。保留各模型已验证的容量/Graph配对、完整输出头、MTP3、CPU视觉，不混用引擎。
+
+IQ3驻留33K，B8上限36K（可随空闲显存下调）；12GB Bonsai与IQ2保留原容量估算。未跑新的长压力/32K生成测试。历史失败、未执行长测及旧300MiB门槛记录保持不变。用户已接受不足300MiB，但8GB包仍受整卡8192MiB预算限制。功耗145W及驱动不变。

@@ -1,0 +1,77 @@
+name: build-3060-win64
+
+# NInfer · sm_86 · 28 SM (RTX 3060 GA106) · CUDA 12.8
+# 产物: ninfer-serve.exe + CUDA 运行时 DLL, 在 Actions 运行页的 Artifacts 里
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: CUDA 12.8 / sm_86 / 28 SM
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install CUDA 12.8
+        shell: pwsh
+        run: |
+          choco install cuda --version=12.8.1.572 -y --no-progress
+          $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8'
+          if (-not (Test-Path "$cuda\bin\nvcc.exe")) { throw "Missing nvcc at $cuda" }
+          & "$cuda\bin\nvcc.exe" --version
+
+      - name: Configure (Ninja, sm_86, media off)
+        shell: pwsh
+        env:
+          NINFER_CUDA_PATH: C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8
+          NINFER_DISABLE_MEDIA: 'ON'
+          NINFER_BUILD_TESTING: 'OFF'
+          NINFER_BUILD_BENCHMARKS: 'OFF'
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
+                  -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+                  -property installationPath
+          $env:NINFER_VCVARS64 = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          if (-not (Test-Path $env:NINFER_VCVARS64)) { throw "vcvars64 missing: $env:NINFER_VCVARS64" }
+          cmd /c "bonsai2\scripts\build-sm86.bat configure"
+          if ($LASTEXITCODE -ne 0) { throw "configure failed: $LASTEXITCODE" }
+
+      - name: Build ninfer-serve
+        shell: pwsh
+        run: |
+          $env:PATH = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin;' + $env:PATH
+          cmake --build bonsai2\build -j 4 --target ninfer-serve
+          if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $env:PATH = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin;' + $env:PATH
+          $help = & bonsai2\build\apps\ninfer-serve.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "ninfer-serve --help failed" }
+          ($help | Select-Object -First 2) -join "`n"
+          if (($help -join "`n") -notmatch '--kv-dtype') { throw "unexpected --help output" }
+
+      - name: Collect
+        shell: pwsh
+        run: |
+          $cuda = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin'
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item bonsai2\build\apps\ninfer-serve.exe out\
+          Get-ChildItem $cuda -Filter 'cudart64_*.dll'   | Copy-Item -Destination out -ErrorAction SilentlyContinue
+          Get-ChildItem $cuda -Filter 'cublas64_*.dll'   | Copy-Item -Destination out -ErrorAction SilentlyContinue
+          Get-ChildItem $cuda -Filter 'cublasLt64_*.dll' | Copy-Item -Destination out -ErrorAction SilentlyContinue
+          Get-ChildItem $cuda -Filter 'nvrtc64_*.dll'    | Copy-Item -Destination out -ErrorAction SilentlyContinue
+          Get-ChildItem out | Select-Object Name, Length | Format-Table -AutoSize | Out-String
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ninfer-3060-win64-cuda128
+          path: out/*
+          if-no-files-found: error
+          retention-days: 3
