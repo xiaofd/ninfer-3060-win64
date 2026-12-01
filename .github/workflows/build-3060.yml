@@ -25,6 +25,11 @@ jobs:
           if (-not (Test-Path "$cuda\bin\nvcc.exe")) { throw "Missing nvcc at $cuda" }
           & "$cuda\bin\nvcc.exe" --version
 
+      - name: Set up MSVC environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Configure (Ninja, sm_86, media off)
         shell: pwsh
         env:
@@ -44,6 +49,7 @@ jobs:
       - name: Build ninfer-serve
         shell: pwsh
         run: |
+          if (-not $env:INCLUDE) { throw "MSVC INCLUDE not set; msvc-dev-cmd did not apply" }
           $env:PATH = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8\bin;' + $env:PATH
           cmake --build bonsai2\build -j 4 --target ninfer-serve
           if ($LASTEXITCODE -ne 0) { throw "build failed: $LASTEXITCODE" }
