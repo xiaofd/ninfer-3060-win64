@@ -114,7 +114,7 @@ void launch_gemm(const Tensor& x, const Weight& w, Tensor& out, std::int32_t out
     const std::int32_t groups_per_row = k / Storage::kGroupK;
 
     const dim3 grid(static_cast<unsigned>(rows), static_cast<unsigned>(div_up(t, kTileT)), 1u);
-    constexpr dim3 block(Storage::kGroupK, 1u, 1u);
+    const dim3 block(Storage::kGroupK, 1u, 1u);
 
     ternary_rowsplit_gemm_kernel<Storage, Atom, kTileT><<<grid, block, 0, stream>>>(
         static_cast<const __nv_bfloat16*>(x.data), static_cast<const std::uint8_t*>(w.qdata),
